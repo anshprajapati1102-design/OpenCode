@@ -26,6 +26,7 @@ pub const FLAGS: &[&str] = &[
     "rich_media",
     "mcp_apps",
     "sidebar_multi_select",
+    "side_threads",
     "env_secrets",
 ];
 
