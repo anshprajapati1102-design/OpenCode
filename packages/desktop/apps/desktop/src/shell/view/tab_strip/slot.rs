@@ -249,6 +249,7 @@ pub(super) fn item<'a>(
     let active = meta.routed;
     let flight = active.then(|| active_flight(&uid, meta.on_shelf));
     let bell = muted.then(|| sidebar::pins::muted_mark(p));
+    let heard = if draft { None } else { s.session_browser_heard(&t.id) };
     // Bypass per-tab slot caching while inline-editing, actively dragging, or when group-break
     // partitions are present (whose private `TabBreak` boundaries alter per-tab drag `Lane` bounds).
     // Include both the full `order_ver` and this tab's underlying `App::tabs` `tab_index` so
@@ -258,7 +259,7 @@ pub(super) fn item<'a>(
         let mut h = DefaultHasher::new();
         (
             (uid.as_str(), t.server.as_str(), is_active, is_adjacent_to_active, prev_is_active, mark, display_mark, muted, unread),
-            (face.title.as_ref(), drag_active, marked, active, flight.as_deref()),
+            (face.title.as_ref(), drag_active, marked, active, flight.as_deref(), heard),
             (strip_key, ctx.vertical, index, tab_index, ctx.count, ctx.viewport_bits, ctx.width_lock_bits, ctx.nav_ids_ver, ctx.order_ver, prev_id),
             (ctx.pal_key, ctx.icons_ver, ctx.scale_bits, ctx.locale_id),
             (draft, hide_avatar, shortcut, show_hints, project_key, fallback_name),
@@ -279,6 +280,7 @@ pub(super) fn item<'a>(
             (draft, hide_avatar, draft && is_active, shortcut, show_hints),
             project_key,
             fallback_name,
+            heard,
         );
         let av = rune::memo(av_key.as_str(), av_ver, || {
             let built = match (draft, hide_avatar) {
@@ -292,7 +294,12 @@ pub(super) fn item<'a>(
                     crate::icons::tab_badge(s, p, face.project, name, shortcut, show_hints)
                 }
             };
-            built.key(av_key.clone())
+            // While you hear one of its pages, the speaker takes the avatar's 16 pt place inside
+            // the pill, where the strip already lays the title out around it.
+            match heard.and_then(|_| sidebar::pins::speaker_mark(s, p, &t.id)) {
+                Some(speaker) => speaker.key(av_key.clone()),
+                None => built.key(av_key.clone()),
+            }
         });
         item.avatar(av)
     } else {
