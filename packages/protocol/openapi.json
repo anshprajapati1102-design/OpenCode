@@ -24424,6 +24424,10 @@
           },
           "prompt": {
             "type": "string"
+          },
+          "timestamps": {
+            "type": "string",
+            "enum": ["segment", "word"]
           }
         },
         "required": ["model", "audio"],
@@ -24441,6 +24445,18 @@
           "duration": {
             "type": "number"
           },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Generate.TranscriptionTiming"
+            }
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Generate.TranscriptionTiming"
+            }
+          },
           "cost": {
             "$ref": "#/components/schemas/Money.USD"
           },
@@ -24452,6 +24468,22 @@
           }
         },
         "required": ["text"],
+        "additionalProperties": false
+      },
+      "Generate.TranscriptionTiming": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "startSeconds": {
+            "type": "number"
+          },
+          "endSeconds": {
+            "type": "number"
+          }
+        },
+        "required": ["text", "startSeconds", "endSeconds"],
         "additionalProperties": false
       },
       "Generate.Usage": {
