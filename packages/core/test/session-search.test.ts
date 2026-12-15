@@ -177,6 +177,7 @@ describe("SessionSearch", () => {
         yield* buildIndex
 
         const ranked = yield* search.search({ query: "walrus migration" })
+        expect(ranked.next).toBeNull()
         expect(ranked.results?.map((r) => r.sessionID)).toEqual([ses("a"), ses("b")])
         expect(ranked.results?.[0]?.matches.length).toBe(3)
         expect(ranked.results?.[0]?.matches[0]).toMatchObject({ type: "title" })
@@ -193,7 +194,7 @@ describe("SessionSearch", () => {
         expect(fallback.results?.map((r) => r.sessionID)).toEqual([ses("b")])
 
         // Punctuation-only query returns empty without error.
-        expect(yield* search.search({ query: "  --  " })).toEqual({ results: [] })
+        expect(yield* search.search({ query: "  --  " })).toEqual({ results: [], next: null })
       }),
   )
 

@@ -1075,11 +1075,11 @@ describe("CodeMode public contract", () => {
       const value = browse.value as {
         items: Array<{ path: string }>
         remaining: number
-        next: { offset: number } | null
+        next: number | null
       }
       expect(value.items).toHaveLength(10)
       expect(value.remaining).toBe(4)
-      expect(value.next).toStrictEqual({ offset: 10 })
+      expect(value.next).toBe(10)
     }
 
     for (const query of ["many.tool13", "tools.many.tool13"]) {
@@ -1446,7 +1446,7 @@ describe("CodeMode public contract", () => {
       expect(middle.value).toMatchObject({
         items: [{ path: "tools.alpha.beta" }],
         remaining: 1,
-        next: { offset: 2 },
+        next: 2,
       })
     }
 
