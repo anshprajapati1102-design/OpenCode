@@ -14,6 +14,8 @@ pub fn plugin() -> abi::Plugin {
 }
 
 const ROOT: &str = "context";
+/// What the host answers a session's background work under, followed by its ID.
+pub(crate) const BUSY: &str = "session.busy.";
 
 fn setup(setup: &mut abi::Setup) -> Result<(), String> {
     let last: RefCell<Vec<Last>> = RefCell::default();
@@ -46,6 +48,8 @@ pub type Model = Option<(Option<Usage>, f64)>;
 #[derive(Default)]
 pub struct Last {
     session: String,
+    /// It counts the work as Quiet's live line does, for Quiet's own prompt, rather than as the footer's `N working`.
+    pub quiet: bool,
     location: Option<abi::LocationRef>,
     boundary: Option<String>,
     models: Option<std::sync::Arc<[ModelInfo]>>,
@@ -123,6 +127,13 @@ impl Last {
             self.running = direct.len();
             self.shells = family.shells;
             self.scripts = family.scripts;
+            // Quiet's own prompt counts them as Quiet's live line and the session popup count them.
+            if self.quiet {
+                let busy = read.setting(&format!("{BUSY}{}", self.session));
+                let count =
+                    |at: usize| busy.as_ref().and_then(|busy| busy.get(at)?.as_u64()).map_or(0, |count| count as usize);
+                (self.running, self.scripts, self.shells) = (count(0), count(1), count(2));
+            }
             self.family = family.members.into_iter().map(|member| member.id).collect();
             self.cost = family.cost;
         }

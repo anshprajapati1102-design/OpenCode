@@ -10,6 +10,7 @@ pub mod messages;
 pub mod navigation;
 pub mod permission;
 pub mod queued;
+pub mod quiet;
 pub mod scroll;
 pub mod sidebar;
 pub mod tools;

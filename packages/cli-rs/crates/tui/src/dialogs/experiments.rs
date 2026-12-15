@@ -31,6 +31,12 @@ pub const EXPERIMENTS: &[Experiment] = &[
         flag: None,
     },
     Experiment {
+        id: crate::routes::session::grouping::QUIET_TRANSCRIPT,
+        title: "Quiet transcript",
+        description: "Prose-first Low view, shifted Medium/High levels, and <leader>d to expand work",
+        flag: None,
+    },
+    Experiment {
         id: "rich_media",
         title: "Rich media",
         description: "Inline video, a fullscreen media viewer and picture-in-picture",
