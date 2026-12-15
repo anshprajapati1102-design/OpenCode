@@ -1,9 +1,10 @@
 export * as SessionExecution from "./execution.js"
 
-import { Cause, Context, Effect, Exit, Layer } from "effect"
+import { Cause, Context, Effect, Exit, Layer, Schedule } from "effect"
 import { Bus } from "../bus.js"
 import { CodeModeJob } from "../codemode/job.js"
 import { Database } from "../database/database.js"
+import { StorageFailure } from "../database/storage-failure.js"
 import { Job } from "../job.js"
 import { Instance } from "../instance/service.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -52,6 +53,22 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionExecution") {}
 
 type InterruptReason = "user" | "shutdown"
+
+// Settlement writes are the only durable outcome for a finished turn or subagent report. Keep retrying
+// briefly while storage is transiently unavailable, so a short disk-full window still lands the atomic
+// terminal event, claim release, and outbox/report commit. The wait is interruptible for shutdown.
+const settlementRetry = Schedule.max([
+  Schedule.min([Schedule.exponential("200 millis"), Schedule.spaced("2 seconds")]),
+  Schedule.recurs(12),
+])
+
+function retryTransientStorage<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+  return effect.pipe(
+    Effect.sandbox,
+    Effect.retry({ schedule: settlementRetry, while: StorageFailure.isTransient }),
+    Effect.catch((cause) => Effect.failCause(cause)),
+  )
+}
 
 export function terminal(exit: Exit.Exit<void, SessionRunner.RunError>, reason?: InterruptReason) {
   if (Exit.isSuccess(exit)) return { type: "succeeded" as const }
@@ -182,12 +199,30 @@ export const layer = Layer.effect(
             // Claim the Job generation before cancelling it so the settlement commit owns its outbox row.
             const settlement = yield* subagentReport.prepare(sessionID, outcome)
             if (outcome.type === "interrupted") yield* jobs.cancel(sessionID)
-            yield* publishTerminal(bus, sessionID, outcome, settlement.commit)
+            const publish = publishTerminal(bus, sessionID, outcome, settlement.commit).pipe(Effect.asVoid)
             // Post-commit delivery is best effort: a retained outbox marker is recovered on the
             // next restart, and a delivery defect must not fail the settled hook.
-            yield* settlement.deliver.pipe(
+            const deliver = settlement.deliver.pipe(
               Effect.ignoreCause({ log: "Error", message: "Subagent report delivery failed" }),
             )
+            const failSettlement = (cause: Cause.Cause<unknown>) =>
+              settlement.abandon().pipe(Effect.andThen(Effect.die(Cause.squash(cause))))
+            const committed = yield* publish.pipe(
+              Effect.as(true),
+              Effect.catchCause((cause) => {
+                if (Cause.hasInterrupts(cause)) return Effect.failCause(cause)
+                if (!StorageFailure.isTransient(cause)) return failSettlement(cause)
+                return Effect.logWarning("Session terminal write hit transient storage failure; retrying", cause).pipe(
+                  Effect.annotateLogs({ sessionID }),
+                  Effect.andThen(retryTransientStorage(publish).pipe(Effect.as(true))),
+                  Effect.catchCause((retryCause) =>
+                    Cause.hasInterrupts(retryCause) ? Effect.failCause(retryCause) : failSettlement(retryCause),
+                  ),
+                )
+              }),
+            )
+            if (!committed) return
+            yield* deliver
           }),
         ),
     })
@@ -228,12 +263,15 @@ function publishTerminal(
   sessionID: SessionSchema.ID,
   outcome: ReturnType<typeof terminal>,
   commit: (seq: number) => Effect.Effect<void>,
-) {
-  if (outcome.type === "succeeded") return bus.publish(SessionEvent.Execution.Succeeded, { sessionID }, { commit })
+): Effect.Effect<void> {
+  if (outcome.type === "succeeded")
+    return bus.publish(SessionEvent.Execution.Succeeded, { sessionID }, { commit }).pipe(Effect.asVoid)
   if (outcome.type === "interrupted") {
-    return bus.publish(SessionEvent.Execution.Interrupted, { sessionID, reason: outcome.reason }, { commit })
+    return bus
+      .publish(SessionEvent.Execution.Interrupted, { sessionID, reason: outcome.reason }, { commit })
+      .pipe(Effect.asVoid)
   }
-  return bus.publish(SessionEvent.Execution.Failed, { sessionID, error: outcome.error }, { commit })
+  return bus.publish(SessionEvent.Execution.Failed, { sessionID, error: outcome.error }, { commit }).pipe(Effect.asVoid)
 }
 
 export const node = makeGlobalNode({
