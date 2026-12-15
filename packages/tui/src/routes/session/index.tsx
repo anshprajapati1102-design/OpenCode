@@ -1186,14 +1186,14 @@ export function Session(props: {
       title: "Page up",
       group: "Session",
       palette: undefined,
-      run: () => moveTranscript(-scroll.height / 2),
+      run: () => moveTranscript(-(scroll.height - 1)),
     },
     {
       id: "session.page.down",
       title: "Page down",
       group: "Session",
       palette: undefined,
-      run: () => moveTranscript(scroll.height / 2),
+      run: () => moveTranscript(scroll.height - 1),
     },
     {
       id: "session.line.up",
@@ -1214,14 +1214,14 @@ export function Session(props: {
       title: "Half page up",
       group: "Session",
       palette: undefined,
-      run: () => moveTranscript(-scroll.height / 4),
+      run: () => moveTranscript(-scroll.height / 2),
     },
     {
       id: "session.half.page.down",
       title: "Half page down",
       group: "Session",
       palette: undefined,
-      run: () => moveTranscript(scroll.height / 4),
+      run: () => moveTranscript(scroll.height / 2),
     },
   ]
 
