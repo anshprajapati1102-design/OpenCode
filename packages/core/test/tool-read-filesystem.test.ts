@@ -61,7 +61,7 @@ describe("ReadToolFileSystem scan ranges", () => {
           content: Array.from({ length: sample.lines }, () => line.slice(0, -1)).join("\n"),
           offset: sample.offset,
           lineCount: sample.lines,
-          ...(sample.next === undefined ? {} : { next: sample.next }),
+          next: sample.next ?? null,
         })
         expect(file.calls).toHaveLength(sample.calls)
         expect(file.calls[0]).toEqual({ offset: 0, length: 256 * 1024 })
@@ -102,6 +102,7 @@ describe("ReadToolFileSystem scan ranges", () => {
         content: "target",
         offset: 4_001,
         lineCount: 1,
+        next: null,
       })
       // Every non-EOF scan read requests the remaining file (never shrinking to 4 KiB after a 1 KiB short read).
       expect(
@@ -123,7 +124,7 @@ describe("ReadTool text serialization", () => {
       name: "reads a partial GIF signature as text",
       content: "GIF8 is text",
       page: {},
-      output: { type: "text", content: "GIF8 is text", offset: 1, lineCount: 1 },
+      output: { type: "text", content: "GIF8 is text", offset: 1, lineCount: 1, next: null },
       model: "Read file lines.txt, lines 1-1\n1: GIF8 is text",
     },
     {
@@ -144,14 +145,14 @@ describe("ReadTool text serialization", () => {
       name: "preserves a selected trailing blank line at EOF",
       content: "alpha\n\n",
       page: { limit: 2 },
-      output: { type: "text", content: "alpha\n", offset: 1, lineCount: 2 },
+      output: { type: "text", content: "alpha\n", offset: 1, lineCount: 2, next: null },
       model: "Read file lines.txt, lines 1-2\n1: alpha\n2: ",
     },
     {
       name: "preserves internal blank lines in a page",
       content: "alpha\n\nomega\n",
       page: { limit: 3 },
-      output: { type: "text", content: "alpha\n\nomega", offset: 1, lineCount: 3 },
+      output: { type: "text", content: "alpha\n\nomega", offset: 1, lineCount: 3, next: null },
       model: "Read file lines.txt, lines 1-3\n1: alpha\n2: \n3: omega",
     },
     {
@@ -165,49 +166,49 @@ describe("ReadTool text serialization", () => {
       name: "strips only the terminal file newline in a whole-file read",
       content: "alpha\n\n",
       page: {},
-      output: { type: "text", content: "alpha\n\n", offset: 1, lineCount: 2 },
+      output: { type: "text", content: "alpha\n\n", offset: 1, lineCount: 2, next: null },
       model: "Read file lines.txt, lines 1-2\n1: alpha\n2: ",
     },
     {
       name: "does not add a line for a whole-file terminal newline",
       content: "alpha\n",
       page: {},
-      output: { type: "text", content: "alpha\n", offset: 1, lineCount: 1 },
+      output: { type: "text", content: "alpha\n", offset: 1, lineCount: 1, next: null },
       model: "Read file lines.txt, lines 1-1\n1: alpha",
     },
     {
       name: "preserves a whole-file read without a terminal newline",
       content: "alpha",
       page: {},
-      output: { type: "text", content: "alpha", offset: 1, lineCount: 1 },
+      output: { type: "text", content: "alpha", offset: 1, lineCount: 1, next: null },
       model: "Read file lines.txt, lines 1-1\n1: alpha",
     },
     {
       name: "preserves empty whole-file output",
       content: "",
       page: {},
-      output: { type: "text", content: "", offset: 1, lineCount: 0 },
+      output: { type: "text", content: "", offset: 1, lineCount: 0, next: null },
       model: "Read file lines.txt, 0 lines",
     },
     {
       name: "preserves empty-file page output",
       content: "",
       page: { limit: 2 },
-      output: { type: "text", content: "", offset: 1, lineCount: 0 },
+      output: { type: "text", content: "", offset: 1, lineCount: 0, next: null },
       model: "Read file lines.txt, 0 lines",
     },
     {
       name: "numbers the only blank line in a newline-only file",
       content: "\n",
       page: { limit: 1 },
-      output: { type: "text", content: "", offset: 1, lineCount: 1 },
+      output: { type: "text", content: "", offset: 1, lineCount: 1, next: null },
       model: "Read file lines.txt, lines 1-1\n1: ",
     },
     {
       name: "keeps the newline of a whole newline-only file",
       content: "\n",
       page: {},
-      output: { type: "text", content: "\n", offset: 1, lineCount: 1 },
+      output: { type: "text", content: "\n", offset: 1, lineCount: 1, next: null },
       model: "Read file lines.txt, lines 1-1\n1: ",
     },
     {
@@ -221,7 +222,7 @@ describe("ReadTool text serialization", () => {
       name: "counts the last blank line when an offset is past EOF",
       content: "alpha\n\n",
       page: { offset: 9, limit: 1 },
-      output: { type: "text", content: "", offset: 2, lineCount: 1 },
+      output: { type: "text", content: "", offset: 2, lineCount: 1, next: null },
       model: "Read file lines.txt, lines 2-2 (offset 9 is past the end; the file has 2 lines)\n2: ",
     },
   ]
@@ -253,7 +254,7 @@ describe("ReadToolFileSystem", () => {
       for (const ending of ["last", "last\n", "last\r\n", "\n"]) {
         const content = prefix + ending
         yield* files.writeFileString(file, content)
-        expect(yield* read()).toEqual({ type: "text", content, offset: 1, lineCount: 2_000 })
+        expect(yield* read()).toEqual({ type: "text", content, offset: 1, lineCount: 2_000, next: null })
       }
 
       yield* files.writeFileString(file, prefix + "\r\nlast")
@@ -263,7 +264,13 @@ describe("ReadToolFileSystem", () => {
       expect(ReadTool.toModelContent("dense.txt", undefined, page)).toEndWith(
         "2000: \n[Output truncated. Continue reading with offset: 2001]",
       )
-      expect(yield* read({ offset: page.next })).toEqual({ type: "text", content: "last", offset: 2_001, lineCount: 1 })
+      expect(yield* read({ offset: page.next ?? 1 })).toEqual({
+        type: "text",
+        content: "last",
+        offset: 2_001,
+        lineCount: 1,
+        next: null,
+      })
     }),
   )
 
@@ -274,7 +281,7 @@ describe("ReadToolFileSystem", () => {
       const read = () => ReadToolFileSystem.read(environment, file, "bytes.txt")
       const exact = ("é".repeat(799) + "x\n").repeat(32)
       yield* files.writeFileString(file, exact)
-      expect(yield* read()).toEqual({ type: "text", content: exact, offset: 1, lineCount: 32 })
+      expect(yield* read()).toEqual({ type: "text", content: exact, offset: 1, lineCount: 32, next: null })
 
       // Each invalid byte decodes to a three-byte replacement character.
       yield* files.writeFile(file, Buffer.from(("\xff".repeat(1_000) + "\n").repeat(25), "latin1"))
@@ -332,7 +339,7 @@ describe("ReadToolFileSystem", () => {
 
       const result = yield* ReadToolFileSystem.read(environment, absolute(directory), "folder")
 
-      expect(result).toEqual({ type: "directory", entries: [`folder${path.sep}`, "file.txt"] })
+      expect(result).toEqual({ type: "directory", entries: [`folder${path.sep}`, "file.txt"], next: null })
     }),
   )
 
@@ -349,7 +356,7 @@ describe("ReadToolFileSystem", () => {
 
       expect(binaryError).toBeInstanceOf(ReadToolFileSystem.BinaryFileError)
       expect(binaryError.message).toBe("Cannot read binary file: archive.dat")
-      expect(malformedResult).toEqual({ type: "text", content: "hi\uFFFD", offset: 1, lineCount: 1 })
+      expect(malformedResult).toEqual({ type: "text", content: "hi\uFFFD", offset: 1, lineCount: 1, next: null })
     }),
   )
 
@@ -361,7 +368,7 @@ describe("ReadToolFileSystem", () => {
 
       const result = yield* ReadToolFileSystem.read(environment, absolute(file), "notes.docx")
 
-      expect(result).toEqual({ type: "text", content: "plain text", offset: 1, lineCount: 1 })
+      expect(result).toEqual({ type: "text", content: "plain text", offset: 1, lineCount: 1, next: null })
     }),
   )
 
@@ -377,7 +384,7 @@ describe("ReadToolFileSystem", () => {
 
       const result = yield* ReadToolFileSystem.read(environment, absolute(directory), "folder")
 
-      expect(result).toEqual({ type: "directory", entries: [`folder${path.sep}`, "broken", "escape", "file.txt"] })
+      expect(result).toEqual({ type: "directory", entries: [`folder${path.sep}`, "broken", "escape", "file.txt"], next: null })
     }),
   )
 
@@ -393,7 +400,7 @@ describe("ReadToolFileSystem", () => {
 
       const result = yield* ReadToolFileSystem.read(environment, absolute(link), "link")
 
-      expect(result).toEqual({ type: "directory", entries: ["file.txt"] })
+      expect(result).toEqual({ type: "directory", entries: ["file.txt"], next: null })
     }),
   )
 
@@ -657,7 +664,7 @@ describe("ReadToolFileSystem", () => {
 
       const result = yield* ReadToolFileSystem.read(environment, absolute(file), "long.txt", { limit: 1 })
 
-      expect(result).toEqual({ type: "text", content: `${"a".repeat(1_999)}😀tail`, offset: 1, lineCount: 1 })
+      expect(result).toEqual({ type: "text", content: `${"a".repeat(1_999)}😀tail`, offset: 1, lineCount: 1, next: null })
 
       yield* files.writeFileString(file, `one\n${"z".repeat(60 * 1024)}\nthree\n`)
       expect(yield* ReadToolFileSystem.read(environment, absolute(file), "long.txt", { offset: 2 })).toEqual({
@@ -748,8 +755,8 @@ describe("ReadToolFileSystem", () => {
       yield* files.writeFileString(file, `${"x".repeat(256 * 1024 - 2)}\n\uFEFFselected`)
       const read = (offset: number) => ReadToolFileSystem.read(environment, file, "marked.txt", { offset, limit: 1 })
 
-      expect(yield* read(3)).toEqual({ type: "text", content: "\uFEFFselected", offset: 2, lineCount: 1 })
-      expect(yield* read(-1)).toEqual({ type: "text", content: "selected", offset: 2, lineCount: 1 })
+      expect(yield* read(3)).toEqual({ type: "text", content: "\uFEFFselected", offset: 2, lineCount: 1, next: null })
+      expect(yield* read(-1)).toEqual({ type: "text", content: "selected", offset: 2, lineCount: 1, next: null })
     }),
   )
 
@@ -779,7 +786,7 @@ describe("ReadToolFileSystem", () => {
         limit: 1,
       })
 
-      expect(result).toEqual({ type: "text", content: "second", offset: 2, lineCount: 1 })
+      expect(result).toEqual({ type: "text", content: "second", offset: 2, lineCount: 1, next: null })
     }),
   )
 
@@ -794,7 +801,7 @@ describe("ReadToolFileSystem", () => {
         limit: 1,
       })
 
-      expect(result).toEqual({ type: "text", content: "second", offset: 2, lineCount: 1 })
+      expect(result).toEqual({ type: "text", content: "second", offset: 2, lineCount: 1, next: null })
     }),
   )
 

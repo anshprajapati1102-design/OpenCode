@@ -218,7 +218,7 @@ describe("ReadTool", () => {
       })
       expect(execution.status).toBe("completed")
       if (execution.status !== "completed") return
-      expect(execution.output).toEqual({ type: "text", content: "hello", offset: 1 })
+      expect(execution.output).toEqual({ type: "text", content: "hello", offset: 1, next: null })
       expect(execution.metadata).toEqual({ truncated: false })
       expect(execution.content).toEqual([{ type: "text", text: "Read file README.md, lines 1-1\n1: hello" }])
       expect(assertions).toMatchObject([{ sessionID, action: "read", resources: ["README.md"], save: ["*"] }])
@@ -239,7 +239,7 @@ describe("ReadTool", () => {
         signature: expect.not.stringContaining("lineCount"),
       })
       expect(inCodeMode.codeModeCatalog?.tools[0]?.description).toBe(
-        "Read a file or directory: text, images, and PDFs. An image or PDF is attached to the execute result even if the program doesn't return it. A call returns one page, at most 2000 lines or 50 KB, and `next` is where the following page starts. Use `Bun.file` to read files without these limits.",
+        "Read a file or directory: text, images, and PDFs. An image or PDF is attached to the execute result even if the program doesn't return it. A call returns one page, at most 2000 lines or 50 KB. `next` is the offset of the next page, or null on the last page. Use `Bun.file` to read files without these limits.",
       )
       const demoted = yield* registry.snapshot(undefined, { tools: { direct: new Set(["read"]) } })
       expect(demoted.definitions.map((tool) => tool.name)).toEqual(["read", "execute"])
@@ -1206,7 +1206,7 @@ describe("ReadTool", () => {
       })
       expect(following).toMatchObject({ status: "completed" })
       if (following.status !== "completed") return
-      expect(following.output).toEqual({ type: "text", content: "c", offset: 3 })
+      expect(following.output).toEqual({ type: "text", content: "c", offset: 3, next: null })
       expect(following.content).toEqual([{ type: "text", text: "Read file large.txt, lines 3-3\n3: c" }])
     }),
   )
@@ -1298,7 +1298,7 @@ describe("ReadTool", () => {
           })
           expect(file).toMatchObject({
             status: "completed",
-            output: { type: "text", content: "Line 2", offset: 2 },
+            output: { type: "text", content: "Line 2", offset: 2, next: null },
             content: [{ type: "text", text: "Read file skill://guide/references/style.md, lines 2-2\n2: Line 2" }],
           })
 
@@ -1309,7 +1309,7 @@ describe("ReadTool", () => {
           })
           expect(root).toMatchObject({
             status: "completed",
-            output: { type: "directory", entries: ["references/", "SKILL.md"] },
+            output: { type: "directory", entries: ["references/", "SKILL.md"], next: null },
             content: [
               {
                 type: "text",

@@ -110,8 +110,12 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const SearchInput = Schema.Struct({
   query: Schema.optionalKey(Schema.String),
   namespace: Schema.optionalKey(Schema.String),
-  limit: Schema.optionalKey(PositiveInt),
-  offset: Schema.optionalKey(NonNegativeInt),
+  limit: Schema.optionalKey(PositiveInt).annotate({
+    description: "Maximum number of tools to return. Defaults to 10.",
+  }),
+  offset: Schema.optionalKey(NonNegativeInt).annotate({
+    description: "Number of tools to skip, for paging through results.",
+  }),
 })
 const SearchItem = Schema.Struct({
   path: Schema.String,
@@ -121,7 +125,9 @@ const SearchItem = Schema.Struct({
 const SearchOutput = Schema.Struct({
   items: Schema.Array(SearchItem),
   remaining: NonNegativeInt,
-  next: Schema.NullOr(Schema.Struct({ offset: NonNegativeInt })),
+  next: Schema.NullOr(NonNegativeInt).annotate({
+    description: "Offset of the next page, or null on the last page.",
+  }),
 })
 export const toolExpression = (path: string) =>
   "tools" +
@@ -505,7 +511,7 @@ const makeSearchTool = (searchIndex: ReadonlyArray<SearchEntry>): Tool => ({
       return {
         items,
         remaining,
-        next: remaining > 0 ? { offset: offset + items.length } : null,
+        next: remaining > 0 ? offset + items.length : null,
       }
     }),
 })

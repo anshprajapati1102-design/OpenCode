@@ -33,13 +33,13 @@ const description = (codemode: boolean) =>
     ? [
         "Read a file or directory: text, images, and PDFs.",
         "An image or PDF is attached to the execute result even if the program doesn't return it.",
-        `A call returns one page, at most ${ReadToolFileSystem.MAX_READ_LINES} lines or ${ReadToolFileSystem.MAX_READ_BYTES / 1024} KB, and \`next\` is where the following page starts.`,
+        `A call returns one page, at most ${ReadToolFileSystem.MAX_READ_LINES} lines or ${ReadToolFileSystem.MAX_READ_BYTES / 1024} KB. \`next\` is the offset of the next page, or null on the last page.`,
         "Use `Bun.file` to read files without these limits.",
       ].join(" ")
     : [
         "Read the contents of a file or directory. Supports text files, images, and PDFs.",
         "Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line.",
-        "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
+        "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files. Paged results include next, the offset of the next page, or null on the last page.",
       ].join(" ")
 
 export const Plugin = {
@@ -183,7 +183,7 @@ export const Plugin = {
                   content: toModelContent(result.path, input.offset, result.output),
                   metadata: {
                     truncated:
-                      result.output.type !== "media" && (result.output.next !== undefined || !!page?.oversized),
+                      result.output.type !== "media" && (result.output.next !== null || !!page?.oversized),
                   },
                 })
               }),
@@ -360,7 +360,7 @@ const toOutput = (
     type: output.type,
     offset: output.offset,
     content: output.content,
-    ...(output.next === undefined ? {} : { next: output.next }),
+    next: output.next,
   }
 }
 
@@ -369,9 +369,9 @@ const excerptChars = ReadToolFileSystem.EXCERPT_CHARS.toLocaleString("en-US")
 const size = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
 
-const tooLarge = (line: ReadToolFileSystem.OversizedLine, next: number | undefined) =>
+const tooLarge = (line: ReadToolFileSystem.OversizedLine, next: number | null) =>
   `Line ${line.line} is ${size(line.bytes)}, more than the ${size(ReadToolFileSystem.MAX_READ_BYTES)} one read returns, so it isn't shown.` +
-  (next === undefined ? "" : ` Continue reading with offset: ${next}.`)
+  (next === null ? "" : ` Continue reading with offset: ${next}.`)
 
 const mediaKind = (mime: string) => {
   if (mime === "application/pdf") return "PDF"
@@ -404,7 +404,7 @@ export const toModelContent = (
         : `Read directory ${path}, entries ${start}-${start + output.entries.length - 1}`,
       ...output.entries,
     ]
-    if (output.next !== undefined) content.push(`[Output truncated. Continue reading with offset: ${output.next}]`)
+    if (output.next !== null) content.push(`[Output truncated. Continue reading with offset: ${output.next}]`)
     return content.join("\n")
   }
 
@@ -421,7 +421,7 @@ export const toModelContent = (
       `${oversized.line}: [line ${oversized.line} is ${size(oversized.bytes)}; only its first ${excerptChars} characters are shown below]`,
       oversized.excerpt,
     ]
-    if (output.next !== undefined) content.push(`[Output truncated. Continue reading with offset: ${output.next}]`)
+    if (output.next !== null) content.push(`[Output truncated. Continue reading with offset: ${output.next}]`)
     return content.join("\n")
   }
   // Whole-file content keeps its final newline and a selected trailing blank line is an empty last
@@ -433,6 +433,6 @@ export const toModelContent = (
       (pastEnd ? ` (offset ${offset} is past the end; the file has ${total} ${total === 1 ? "line" : "lines"})` : ""),
   ]
   lines.forEach((line, index) => content.push(`${start + index}: ${line}`))
-  if (output.next !== undefined) content.push(`[Output truncated. Continue reading with offset: ${output.next}]`)
+  if (output.next !== null) content.push(`[Output truncated. Continue reading with offset: ${output.next}]`)
   return content.join("\n")
 }

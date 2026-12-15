@@ -85,7 +85,9 @@ export const SearchResult = Schema.Struct({
 export type SearchResult = typeof SearchResult.Type
 
 export const SearchOutput = Schema.Struct({
-  next: Schema.NullOr(Schema.Number).pipe(optional),
+  next: Schema.NullOr(Schema.Int).annotate({
+    description: "Offset of the next page, or null on the last page.",
+  }),
   results: Schema.Array(SearchResult).pipe(optional),
   sessions: Schema.Array(SessionSummary).pipe(optional),
 })
@@ -202,7 +204,7 @@ const searchSessions = Effect.fnUntraced(function* (
 ): Effect.fn.Return<SearchOutput, IndexUnavailableError> {
   const folded = SessionSearchIndex.foldText(input.query)
   const fallback = plainOrQuery(folded)
-  if (!fallback) return { results: [] }
+  if (!fallback) return { results: [], next: null }
 
   const limit = clamp(input.limit ?? 5, 1, 20)
   const hitLimit = Math.min(400, Math.max(100, limit * 20))
@@ -251,7 +253,7 @@ const searchSessions = Effect.fnUntraced(function* (
     if (grouped.size >= limit) continue
     grouped.set(sessionID, [hit.source_id])
   }
-  if (grouped.size === 0) return { results: [] }
+  if (grouped.size === 0) return { results: [], next: null }
 
   const sessionIDs = Array.from(grouped.keys())
   const sessionMap = new Map(
@@ -308,7 +310,7 @@ const searchSessions = Effect.fnUntraced(function* (
     results.push({ ...summary, matches })
   }
 
-  return { results }
+  return { results, next: null }
 })
 
 /**

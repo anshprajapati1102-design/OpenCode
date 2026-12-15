@@ -74,8 +74,8 @@ export type PageInput = typeof PageInput.Type
 export const TextContent = Schema.Struct({
   type: Schema.Literal("text"),
   offset: PositiveInt,
-  next: Schema.optionalKey(PositiveInt).annotate({
-    description: "The line to continue reading from. Absent when the content reaches the end of the file.",
+  next: Schema.NullOr(PositiveInt).annotate({
+    description: "Offset of the next page, or null on the last page.",
   }),
   content: Schema.String,
 }).annotate({ identifier: "ReadTool.TextContent" })
@@ -87,8 +87,8 @@ export type OversizedLine = { readonly line: number; readonly bytes: number; rea
 
 export const DirectoryContent = Schema.Struct({
   type: Schema.Literal("directory"),
-  next: Schema.optionalKey(PositiveInt).annotate({
-    description: "The entry to continue reading from. Absent when the listing reaches the last entry.",
+  next: Schema.NullOr(PositiveInt).annotate({
+    description: "Offset of the next page, or null on the last page.",
   }),
   entries: Schema.Array(Schema.String),
 }).annotate({ identifier: "ReadTool.DirectoryContent" })
@@ -153,7 +153,7 @@ export const read = Effect.fn("ReadTool.read")(function* (
     // A final separator ends the last physical line; keep it in whole-file content.
     const count = lines.at(-1) === "" ? lines.length - 1 : lines.length
     if (count <= MAX_READ_LINES && Buffer.byteLength(content) <= MAX_READ_BYTES)
-      return { type: "text" as const, content, offset: 1, lineCount: count }
+      return { type: "text" as const, content, offset: 1, lineCount: count, next: null }
   }
 
   return yield* textPage(files, input, resource, first, page)
@@ -349,7 +349,7 @@ const textPage = Effect.fnUntraced(function* (
     content: entries.join("\n"),
     offset: shown?.line ?? from,
     lineCount: entries.length,
-    ...(next === undefined ? {} : { next }),
+    next: next ?? null,
     ...(shown === undefined ? {} : { oversized: shown }),
   }
 })
@@ -368,6 +368,6 @@ const list = (items: ReadonlyArray<Environment.DirEntry>, page: PageInput, sep =
   return {
     type: "directory",
     entries: selected.map((entry) => entry.name),
-    ...(offset - 1 + selected.length < visible.length ? { next: offset + selected.length } : {}),
+    next: offset - 1 + selected.length < visible.length ? offset + selected.length : null,
   }
 }
