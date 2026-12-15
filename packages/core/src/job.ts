@@ -217,6 +217,8 @@ export interface Interface {
   readonly backgroundJobs: Effect.Effect<readonly JobList.Item[]>
   /** Resolves when this job's notification is acknowledged or its entry is cancelled/removed. */
   readonly acknowledged: (id: string) => Effect.Effect<Deferred.Deferred<void> | undefined>
+  /** Waits for the unacknowledged background job matching this recovery to be acknowledged or disappear. */
+  readonly awaitAcknowledged: (recovery: Recovery) => Effect.Effect<void>
   /** Marks a live running job held across an idle period, keeping its status running until acknowledged/cancelled. */
   readonly hold: (id: string) => Effect.Effect<void>
   /** Waits while a live job is held. Returns immediately when the job is not held. */
@@ -822,6 +824,29 @@ export const make = Effect.gen(function* () {
     return (yield* SynchronizedRef.get(state.jobs)).get(id)?.acknowledged
   })
 
+  const sameRecovery = (left: Recovery, right: Recovery) => {
+    if (left.kind !== right.kind) return false
+    if (left.kind === "shell" && right.kind === "shell")
+      return left.shellID === right.shellID && left.sessionID === right.sessionID
+    if (left.kind === "codemode" && right.kind === "codemode")
+      return left.jobID === right.jobID && left.sessionID === right.sessionID
+    if (left.kind === "subagent" && right.kind === "subagent")
+      return left.childSessionID === right.childSessionID && left.parentSessionID === right.parentSessionID
+    if (left.kind === "image" && right.kind === "image")
+      return left.sessionID === right.sessionID && left.path === right.path && left.model === right.model
+    if (left.kind === "video" && right.kind === "video")
+      return left.videoID === right.videoID && left.sessionID === right.sessionID
+    return false
+  }
+
+  const awaitAcknowledged: Interface["awaitAcknowledged"] = Effect.fn("Job.awaitAcknowledged")(function* (recovery) {
+    const jobs = yield* SynchronizedRef.get(state.jobs)
+    const job =
+      [...jobs.values()].find((job) => job.recovery === recovery) ??
+      [...jobs.values()].find((job) => job.recovery !== undefined && sameRecovery(job.recovery, recovery))
+    if (job) yield* Deferred.await(job.acknowledged)
+  })
+
   const hold: Interface["hold"] = Effect.fnUntraced(function* (id) {
     yield* SynchronizedRef.modifyEffect(state.jobs, (jobs) =>
       Effect.gen(function* () {
@@ -1110,6 +1135,7 @@ export const make = Effect.gen(function* () {
     unacknowledgedBackground,
     backgroundJobs: JobList.read(db, state.jobs),
     acknowledged,
+    awaitAcknowledged,
     hold,
     awaitHeld,
     unhold,
