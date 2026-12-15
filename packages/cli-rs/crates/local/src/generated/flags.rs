@@ -20,6 +20,7 @@ pub const FLAGS: &[&str] = &[
     "opencode_api",
     "idle_compaction",
     "compaction_jobs",
+    "compaction_limits",
     "session_tools",
     "sqlite_fts",
     "portkey",

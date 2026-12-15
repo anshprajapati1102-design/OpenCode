@@ -39,6 +39,8 @@ export const registry = {
     "Prepare a summary for idle sessions with at least 200k input tokens before the prompt cache expires and use it on a cold resume.",
   compaction_jobs:
     "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting.",
+  compaction_limits:
+    "Ask compaction checkpoints to preserve relevant limits, changed values, and resolved errors with their fixes.",
   session_tools:
     "Let sessions create independent sessions with opencode.session.create and send prompts to other top-level sessions with opencode.session.prompt, for cross-session work the user asks for.",
   sqlite_fts:
